@@ -60,14 +60,29 @@ scene/logic state (spawn counts, signal firing, HUD bindings), not on rendered p
 `--headless`-forces-dummy-driver trap in `SKILL.md` Core Rule 2 only bites when the goal is an
 actual screenshot; SceneRunner tests never call `GetViewport().GetTexture()`.
 
+## Boot smoke test (headless, counted frames)
+
+```
+godot-mono --headless --path <project> --log-file <log> --quit-after <frames>
+grep -a -E 'ERROR|SCRIPT ERROR|Unhandled exception|WARNING' <log>
+```
+
+Boots the project's main scene, lets it run for a counted number of frames, and quits. The run is judged by the log: any engine `ERROR`, `SCRIPT ERROR`, `Unhandled exception` or `WARNING` line fails it, and an empty grep passes. Shooting_001's `tasks/boot/run` uses 120 frames and prints `PASS: booted 120 frames with no engine error or warning`.
+
+- `--quit-after <N>` ends the run after N frames, so the length is a count, not a duration; it is not a verdict on its own.
+- `--log-file <path>` writes the engine log to a file the script owns. Put it somewhere the run can write (`user://` may not be writable in a sandbox) and it also keeps the run off the shared `user://logs`.
+- `--fixed-fps <N>` (used by game-driving runs, not required here) makes each frame advance a fixed time step, so each frame is one physics tick at 60.
+- A headless boot writes nothing under `.godot/`, so boot smoke tests and verify-scene runs may run side by side (`SKILL.md` Core Rule 4).
+- For cases that drive input and print a verdict line, see `godot-testing`'s `references/verify-scene.md`.
+
 ## Offscreen PNG render (visual verification)
 
 ```
-godot-mono --path <project> --rendering-driver opengl3 --audio-driver Dummy \
-  res://Tools/<Domain>/VerifyRender.tscn -- --out=/abs/path/out.png [harness-specific args]
+godot-mono --path <project> --rendering-driver vulkan --audio-driver Dummy \
+  res://Tools/<Domain>/VerifyRender.tscn -- --out=/abs/path/out.png --no-mouse-capture [harness-specific args]
 ```
 
-See `rendering.md` for the full trap explanation and harness anatomy — the short version is:
+`vulkan` here is for a Forward+ project; use the driver the project ships (`rendering.md`). See `rendering.md` for the full trap explanation and harness anatomy — the short version is:
 no `--headless` here, ever, or the render is silently black/null.
 
 ## References
@@ -75,6 +90,7 @@ no `--headless` here, ever, or the render is silently black/null.
 - [../SKILL.md](../SKILL.md) - Core Rules and workflow paths
 - [rendering.md](rendering.md) - The dummy-driver trap and PNG harness anatomy
 - [pitfalls.md](pitfalls.md) - Project lock, compile timeout, black-screenshot diagnosis
+- [export.md](export.md) - Exporting a build from the CLI
 
 ## Checklist
 
@@ -83,3 +99,4 @@ no `--headless` here, ever, or the render is silently black/null.
 - [ ] The E2E run passed `--settings Tests.E2E/.runsettings`, and its `GODOT_BIN` points at the intended `godot-mono` binary
 - [ ] `MaxCpuCount` is still 1 in `.runsettings` — it is a correctness requirement, not a performance knob
 - [ ] No command whose goal is an actual screenshot carries `--headless` (E2E's `--headless` is fine — SceneRunner tests never read pixels)
+- [ ] A boot smoke test ends with `--quit-after <frames>` (a count, never a duration), writes `--log-file`, and is judged by grepping that log for `ERROR`/`SCRIPT ERROR`/`Unhandled exception`/`WARNING`

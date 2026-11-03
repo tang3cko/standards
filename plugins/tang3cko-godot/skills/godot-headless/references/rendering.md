@@ -25,12 +25,71 @@ Omit `--headless` entirely. Pass `--audio-driver Dummy` directly instead (no nee
 through anything real for a screenshot-only run):
 
 ```
-godot-mono --path <project> --rendering-driver opengl3 --audio-driver Dummy <scene> -- <args>
+godot-mono --path <project> --rendering-driver <driver> --audio-driver Dummy <scene> -- <args>
 ```
 
 This opens an actual window — but in a CI runner or a dev machine without bringing it to the
-foreground, it is effectively offscreen in practice, while still getting a real GL context. This
-is the invocation `VerifyRender.cs.template` (and the SKILL.md workflow) always assumes.
+foreground, it is effectively offscreen in practice, while still getting a real graphics context.
+This is the invocation `VerifyRender.cs.template` (and the SKILL.md workflow) always assumes.
+
+### Pick the driver the project ships
+
+`<driver>` must match the renderer the project ships. A Forward+ project is rendered with `vulkan`
+(Shooting_001's `tasks/effects-look/run`, `tasks/bestiary-look/run` and `tasks/measure-render/run`
+all pass `--rendering-driver vulkan`); `opengl3` is correct only for a project that ships the
+Compatibility renderer. Rendering a Forward+ project with `opengl3` draws it through a different
+pipeline from the one that ships, so the capture is not evidence about the shipped look. GPU time
+and primitive counts need the real driver for the same reason.
+
+A render run opens a real window, so it cannot run inside a command sandbox that blocks windows;
+run it outside the sandbox and say so.
+
+### Hold a capture while nothing is drawn
+
+macOS stops drawing a window that is covered while the game keeps stepping, so a capture would keep
+reading the last picture that was drawn and label it with a later moment. A harness that captures
+over time counts drawn frames and takes a shot only when a new frame was drawn:
+
+```csharp
+// Frames the window has actually drawn.
+RenderingServer.FramePostDraw += () => _drawn++;
+
+// In the capture loop: hold while nothing new was drawn
+if (_drawn == _drawnSeen)
+{
+    _held++;           // reported in the verdict line, e.g. held_undrawn=<n>
+    return;
+}
+_drawnSeen = _drawn;
+```
+
+Shooting_001's `Tools/Verify/UiVerify.cs` does this (and pauses the previewed node while holding,
+so the picture and its label stay in step). Report the held count with the result so a reader can
+see how often the window was not drawn.
+
+### GPU measurements: `--disable-render-loop`
+
+A GPU-time or primitive-count measurement adds `--disable-render-loop` to the real-window command
+(`tasks/measure-ofuda/run`, `tasks/render-info/run`, `tasks/measure-render/run` in Shooting_001).
+A measurement prints `MEASURE` lines and has no verdict; a run that printed none is VOID. A
+measurement whose every GPU sample is the same value did not render frames and is VOID too
+(`tasks/measure-render/run` checks `distinct_gpu_samples`). Headless runs render nothing, so a
+headless measurement is CPU time only.
+
+### Keep off the person's screen and cursor
+
+- Every render or verify run that starts a game passes a `--no-mouse-capture`-style user argument
+  (after `--`) that the game honours, so the run never grabs the person's cursor. In Shooting_001
+  `Scripts/App/App.cs` defines `NoMouseCaptureArg = "--no-mouse-capture"` and reads it with
+  `OS.GetCmdlineUserArgs()`, and the decision itself is the pure function
+  `CursorPolicy.Resolve(phase, windowFocused, screenOpen)` in `Scripts/Core/App/CursorPolicy.cs`
+  (tested in `Tests/App/CursorPolicyTest.cs`), so the rule is unit-testable.
+- Fullscreen is a borderless screen-sized window, never native or exclusive fullscreen: on macOS
+  the native mode creates a Space whose exit animation silently drops resize requests
+  (`Scripts/Core/Display/DisplayModePlan.cs`, tested in `Tests/Display/DisplayModePlanTest.cs`).
+- Compress any image taken for review (Shooting_001 halves captures to JPEG with `sips`) before it
+  is read.
+- Run headless wherever pixels are not needed.
 
 ## Harness anatomy
 
@@ -91,7 +150,9 @@ differ from rest, so it's working" is not a substitute for an attached image at 
 
 ## Checklist
 
-- [ ] The render invocation omits `--headless` and passes `--rendering-driver opengl3 --audio-driver Dummy`
+- [ ] The render invocation omits `--headless` and passes `--audio-driver Dummy` and a `--rendering-driver` that matches the shipped renderer (`vulkan` for Forward+, `opengl3` only for Compatibility)
+- [ ] A capture over time counts drawn frames (`RenderingServer.FramePostDraw`) and holds while nothing is drawn; GPU measurements add `--disable-render-loop`, and a measurement that printed nothing or only one distinct sample is reported as void
+- [ ] The run passes `--no-mouse-capture` (or the project's equivalent) and never uses native or exclusive fullscreen
 - [ ] The harness loads the real scene under verification, not a stripped-down stand-in
 - [ ] Injected input is applied partway through the frame run (not at `_Ready()`), so the render proves propagation through the running scene
 - [ ] `Quit()` is deferred a couple of frames after `SavePng` — quitting immediately races the save against teardown

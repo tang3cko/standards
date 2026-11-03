@@ -11,9 +11,10 @@ namespace ProjectName.Tools;
 // scene and not just the numeric layer - then screenshots the viewport to disk and quits.
 // Not part of the shipping game; lives under Tools/.
 //
-// Usage: godot-mono --path . --rendering-driver opengl3 --audio-driver Dummy \
+// Usage: godot-mono --path . --rendering-driver <driver> --audio-driver Dummy \
 //        res://Tools/<Domain>/VerifyRender.tscn -- \
-//        --out=/abs/path/out.png [--frames=180] [--fast-forward-ms=0]
+//        --out=/abs/path/out.png [--frames=180] [--fast-forward-ms=0] --no-mouse-capture
+//        (<driver> is the renderer the project ships: vulkan for Forward+, opengl3 for Compatibility)
 //
 // CRITICAL: do NOT combine --headless with --rendering-driver. On Godot 4.6.x, --headless
 // forces the "headless" display driver, which only ever backs the "dummy" rendering driver

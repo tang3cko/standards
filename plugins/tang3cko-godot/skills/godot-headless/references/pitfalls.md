@@ -39,8 +39,8 @@ If this shows a process against the same project path, that's the lock holder.
 ### Solution
 
 Close the Editor for this project (or wait for the other CLI process to finish), then re-run.
-Never sequence a render harness and an E2E `dotnet test` run to overlap against the same project —
-run them one after another. This is `SKILL.md` Core Rule 4.
+Do not overlap a render harness and an E2E `dotnet test` run against the same project — run them
+one after another. Which runs may overlap and which must not is the table in `SKILL.md` Core Rule 4.
 
 ---
 
