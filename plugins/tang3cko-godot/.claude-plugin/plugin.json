@@ -1,7 +1,7 @@
 {
   "name": "tang3cko-godot",
   "description": "Tang3cko Godot 4.x + .NET standards — naming and structure, Godot-free simulation core, three-layer testing, animation retargeting, headless CLI execution, and save/persistence systems",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "author": {
     "name": "Tang3cko",
     "email": "tang3cko@gmail.com"
