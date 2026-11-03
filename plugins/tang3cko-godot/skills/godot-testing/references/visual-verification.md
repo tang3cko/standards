@@ -51,13 +51,15 @@ Once the numeric gate passes, render actual frames and look at them. A numeric p
 pose is exactly the failure mode Stage 1 alone cannot catch by construction — only pixels reveal it.
 
 ```bash
-godot-mono --path . --rendering-driver opengl3 res://verify_scene.tscn
+godot-mono --path . --rendering-driver <driver> res://verify_scene.tscn -- --no-mouse-capture
 ```
+
+`<driver>` is the renderer the project ships (`vulkan` for Forward+, `opengl3` for Compatibility); see `godot-headless`'s `references/rendering.md`.
 
 - **`--headless` alone cannot render** — it forces the headless display driver, which only ever
   backs the dummy (non-drawing) rendering driver. To actually rasterize a frame, launch with a
-  real rendering driver (`opengl3`/GL Compatibility works without a visible window in practice) and
-  no `--headless` flag.
+  real rendering driver, the one the project ships (a Compatibility project's `opengl3` works without
+  a visible window in practice; a Forward+ project needs `vulkan`), and no `--headless` flag.
 - Capture with `get_viewport().get_texture().get_image().save_png(path)`. If the viewport does not
   update in a non-visible window, force a draw first (e.g. `RenderingServer.force_draw()`).
 - **Capture front and side, and multiple points in time for looping clips** (e.g. 0.2/0.5/0.8
