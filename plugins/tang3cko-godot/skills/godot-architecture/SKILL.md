@@ -43,9 +43,9 @@ Update status as you progress: `in_progress` when starting, `completed` when don
 
 1. **Godot-free core, not coordinate-free core** — `Scripts/Core/` has zero Godot dependency (no `using Godot;`, no node/scene/Resource types). That contract says nothing about coordinates: judge coordinateless vs spatial by whether spatial reasoning is core game logic or presentation — never assume "no Godot" implies "no coordinates." Decision table in `references/godot-free-core.md`.
 2. **External notify API for anything the Godot layer owns** — when movement/navigation lives in the Godot layer, the core never self-detects completion by interpolating state. It exposes narrow `NotifyX(id)` methods the Godot layer calls once its own animation/nav finishes. API shape rules in `references/godot-free-core.md`.
-3. **SimEvent pull-type feed** — the core never pushes into Godot objects or holds Godot references. It appends to an internal event list and exposes `DrainEvents()`; the Godot layer drains once per frame/tick and fans events out. Distinct from `EventChannel` (Godot-side Signal push, see `godot-core`) — selection table in `references/sim-events.md`.
-4. **dt substep, never one-Tick-per-frame** — clamp per-call dt to a fixed step and loop `Tick(step)` in the Godot layer's `_Process`. The frame's raw `delta` never maps to exactly one `Tick` call; speed multipliers and frame hitches otherwise cause silent under-execution. See `references/dt-substep.md`.
-5. **Testability is the acceptance criterion** — this whole layering earns its keep only if `Scripts/Core/**/*.cs` link-references cleanly into `Tests/Tests.csproj` and `dotnet test` runs without the Godot runtime (see `godot-testing`). If a design can't be exercised that way, it isn't actually Godot-free.
+3. **SimEvent pull-type feed (or plain C# events)** — the core never pushes into Godot objects or holds Godot references. By default it appends to an internal event list and exposes `DrainEvents()`; the Godot layer drains once per frame/tick and fans events out. Core-owned plain C# `event`s with Godot-free payloads are an accepted alternative when handlers need no batching — when to choose which is in `references/sim-events.md`. Distinct from `EventChannel` (Godot-side Signal push, see `godot-core`).
+4. **dt substep, never an unbounded one-Tick-per-frame** — for a `_Process`-driven core, clamp per-call dt to a fixed step and loop `Tick(step)` in the Godot layer. The frame's raw `delta` never maps to exactly one `Tick` call; speed multipliers and frame hitches otherwise cause silent under-execution. A core stepped once per `_PhysicsProcess` tick at the engine's fixed rate is the accepted alternative: the engine does the catch-up, so no loop is needed. Both forms and when to choose each are in `references/dt-substep.md`.
+5. **Testability is the acceptance criterion** — this whole layering earns its keep only if `Scripts/Core/` is reachable from `Tests/Tests.csproj` and `dotnet test` runs without the Godot runtime (see `godot-testing`). Preferred form: `Scripts/Core/` is its own `<Name>.Core.csproj` without GodotSharp, so the compiler enforces the boundary; link references are the fallback. Layout in `references/godot-free-core.md`. If a design can't be exercised that way, it isn't actually Godot-free.
 
 ## Workflow
 
@@ -54,8 +54,8 @@ Identify the task type and follow the matching path.
 ### Designing a new simulation
 
 1. Load `references/godot-free-core.md` and judge coordinateless vs spatial for this game's core logic
-2. Load `references/sim-events.md` and design the `SimEvent` enum + `DrainEvents()` shape, deciding what stays Godot-side `EventChannel` instead
-3. Load `references/dt-substep.md` and place the clamp/loop in the Godot-layer driver, never inside Core
+2. Load `references/sim-events.md`; choose between the `SimEvent` enum + `DrainEvents()` shape and Core-owned C# events, and decide what stays Godot-side `EventChannel` instead
+3. Load `references/dt-substep.md` and choose the driver: a clamp/loop in the Godot-layer `_Process`, or a fixed `_PhysicsProcess` step; either way the driver is in the Godot layer, never inside Core
 4. Generate code following the Core Rules above
 5. Run the Self-Check below before presenting
 
@@ -81,9 +81,9 @@ Verify every file you wrote or changed. If any check fails, fix it first — do 
 - [ ] `Scripts/Core/` has zero Godot dependency — no `using Godot;`, no node/scene/Resource types anywhere in the linked files
 - [ ] The coordinateless-vs-spatial choice was made deliberately, matching whether spatial reasoning is game logic or presentation
 - [ ] Anything the Godot layer owns (movement, nav, animation) reaches the core only through a narrow `NotifyX(id)`-style API, never by the core polling geometry
-- [ ] The core exposes state via `DrainEvents()` (pull), not by pushing into Godot objects or holding Godot references
-- [ ] The Godot-layer driver clamps dt and loops `Tick(step)`; no code path assumes one `Tick` per frame
-- [ ] `Scripts/Core/**/*.cs` link-references into `Tests/Tests.csproj` and `dotnet test` passes without the Godot runtime
+- [ ] The core reports through `DrainEvents()` (pull) or through Core-owned C# events with Godot-free payloads, never by pushing into Godot objects or holding Godot references
+- [ ] The Godot-layer driver either clamps dt and loops `Tick(step)` in `_Process`, or steps the core once per `_PhysicsProcess` tick at the fixed rate; no `_Process` path assumes one unbounded `Tick` per frame
+- [ ] `Scripts/Core/` is a separate GodotSharp-free `<Name>.Core.csproj` (or, as a fallback, link-referenced into `Tests/Tests.csproj`), and `dotnet test` passes without the Godot runtime
 
 ## Reference Files
 
@@ -91,6 +91,6 @@ Each row lists the trigger for loading and what exists only in that file — ski
 
 | File | Load When |
 |------|-----------|
-| references/godot-free-core.md | Starting any design, review, or layering question. Only place with the coordinateless-vs-spatial decision table, the external notify API shape rules and code, the layer layout table, and the production-verified payoff record (including the cross-engine port evidence) |
-| references/sim-events.md | Designing or reviewing the Core→Godot feed. Only place with the full `SimEvent`/`DrainEvents()` implementation, the SimEvent-vs-EventChannel selection table, and the single-class/enum-Kind design notes |
-| references/dt-substep.md | Designing or reviewing the Tick loop. Only place with the clamp+loop driver code, the silent under-execution bug class explained, and the large-dt test requirement |
+| references/godot-free-core.md | Starting any design, review, or layering question. Only place with the coordinateless-vs-spatial decision table, the external notify API shape rules and code, the layer layout table, the split-Core-project layout (and the link-reference fallback), and the production-verified payoff record (including the cross-engine port evidence) |
+| references/sim-events.md | Designing or reviewing the Core→Godot feed. Only place with the full `SimEvent`/`DrainEvents()` implementation, the drained-list-vs-C#-events choice, the SimEvent-vs-EventChannel selection table, and the single-class/enum-Kind design notes |
+| references/dt-substep.md | Designing or reviewing the Tick loop. Only place with the clamp+loop driver code, the `_PhysicsProcess` fixed-step alternative and when to choose it, the silent under-execution bug class explained, and the large-dt test requirement |

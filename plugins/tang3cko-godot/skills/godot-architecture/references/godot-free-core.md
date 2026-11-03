@@ -60,7 +60,54 @@ A spatial core has no need for this pattern for movement itself (it computes arr
 |-------|----------|------|
 | Core simulation | `Scripts/Core/` | Pure C#: state machine / spatial simulation, `Tick(dt)`, `DrainEvents()`, `NotifyX(...)` |
 | Godot layer | `Scripts/<GameArea>/` (e.g. `Scripts/Tavern/`, `Scripts/Watch/`) | Nodes: rendering, nav, input, animation, sound, HUD. Drains events every frame, calls `NotifyX` on completion, drives the dt-substep loop |
-| Tests | `Tests/Tests.csproj` | Link-references `Scripts/Core/**/*.cs`; `dotnet test` runs with zero Godot runtime (see `godot-testing`) |
+| Tests | `Tests/Tests.csproj` | References Core (project reference, or link references as the fallback below); `dotnet test` runs with zero Godot runtime (see `godot-testing`) |
+
+## Project layout: a split Core project (preferred)
+
+Make `Scripts/Core/` its own project, `Scripts/Core/<Name>.Core.csproj`, with **no GodotSharp reference**. A `using Godot;` anywhere under it then fails the build, so the Godot-free boundary is enforced by the compiler rather than by review. The game and `Tests/` both `ProjectReference` it. Shooting_001 is the worked example (`Scripts/Core/Shooting.Core.csproj`):
+
+```xml
+<!-- Scripts/Core/Shooting.Core.csproj: plain SDK, no GodotSharp on purpose -->
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>Shooting</RootNamespace>
+    <AssemblyName>Shooting.Core</AssemblyName>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <!-- Godot exports build ExportDebug/ExportRelease, which the plain SDK does not know. -->
+    <Optimize Condition="'$(Configuration)' == 'ExportRelease'">true</Optimize>
+  </PropertyGroup>
+</Project>
+```
+
+```xml
+<!-- Game .csproj (Godot.NET.Sdk): reference Core, and keep the SDK's glob out of Core, Tests and scratch dirs -->
+<PropertyGroup>
+  <DefaultItemExcludesInProjectFolder>$(DefaultItemExcludesInProjectFolder);tmp/**;Scripts/Core/**;Tests/**</DefaultItemExcludesInProjectFolder>
+</PropertyGroup>
+<ItemGroup>
+  <ProjectReference Include="Scripts/Core/Shooting.Core.csproj" />
+</ItemGroup>
+```
+
+```xml
+<!-- Tests/Tests.csproj -->
+<ItemGroup>
+  <ProjectReference Include="../Scripts/Core/Shooting.Core.csproj" />
+</ItemGroup>
+```
+
+Notes:
+
+- `Godot.NET.Sdk` globs every `.cs` under the project folder, so Core and `Tests/` must be excluded with `DefaultItemExcludesInProjectFolder` — otherwise their files compile twice (CS0101). The game picks Core up through the `ProjectReference`, not through the glob.
+- The Godot export builds the `ExportDebug`/`ExportRelease` configurations; the plain SDK does not know them, so `Shooting.Core.csproj` maps `ExportRelease` to `Optimize` as above.
+- No hand-maintained link list and no "link the `internal` dependencies too" chase: the whole Core assembly is visible to `Tests/`.
+- Building the game and running `dotnet test` both compile Core into the same `obj/` and `bin/`, so do not run them concurrently in one checkout (they fail with MSB3026, "being used by another process"; see `godot-headless`).
+
+### Fallback: link references
+
+A project that cannot split Core (for instance one that must keep a single assembly) link-references `Scripts/Core/**/*.cs` into `Tests/Tests.csproj` with `<Compile Include=... Link=... />` instead (full form in `godot-testing`'s `references/testing.md`). The boundary is then only checked indirectly, by the test project failing to compile when a linked file touches Godot, and `internal` dependencies of linked files must be linked too.
 
 ## Payoff
 
@@ -75,5 +122,6 @@ When writing or reviewing a Core layer against this reference:
 - [ ] No `using Godot;`, no node/scene/`Resource` types, no `[Export]`/`[Signal]` anywhere under `Scripts/Core/`
 - [ ] The coordinateless-vs-spatial call was made per-system by asking "is spatial reasoning the mechanic, or how the mechanic looks?" — not by a blanket project-wide rule
 - [ ] Every notify method is named for the event (`NotifyArrivedAtSeat`), takes an ID plus plain transition data, and never a Godot type
-- [ ] Information flows one way each: Godot layer → core only via `NotifyX(...)`, core → Godot layer only via `DrainEvents()`
-- [ ] `Scripts/Core/**/*.cs` link-references into `Tests/Tests.csproj` and `dotnet test` passes with no Godot runtime
+- [ ] Information flows one way each: Godot layer → core only via `NotifyX(...)`, core → Godot layer only via `DrainEvents()` (or Core-owned events, see `sim-events.md`)
+- [ ] `Scripts/Core/` is its own GodotSharp-free `<Name>.Core.csproj`, `ProjectReference`d by the game and by `Tests/`, and the game `.csproj` excludes `Scripts/Core/**` and `Tests/**` via `DefaultItemExcludesInProjectFolder` (or, as a fallback, Core is link-referenced into `Tests/Tests.csproj`)
+- [ ] `dotnet test` passes with no Godot runtime
