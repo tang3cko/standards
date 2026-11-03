@@ -235,6 +235,29 @@ Fix it with billboarding instead of rotation:
 billboard = 1
 ```
 
+## Physics interpolation: a jumped or reused node blends from where it was
+
+With `physics/common/physics_interpolation` on (`common/physics_interpolation=true` in `project.godot`), the renderer blends each node and each `MultiMesh` instance from its transform on the last physics tick to its transform on this one. Anything that **jumps** between two ticks — a teleported node, a pooled node taken from the pool and moved, a `MultiMesh` instance reused for a different object — is therefore drawn sliding across the gap for a frame. Nothing reports it.
+
+Rules:
+
+- Call `ResetPhysicsInterpolation()` on a node the tick it is teleported or taken from a pool (Shooting_001: `PlayerBody.Teleport` and `FxPool<T>.Take`).
+- Call `MultiMesh.ResetInstancePhysicsInterpolation(i)` the tick an instance changes owner (Shooting_001: `CrowdView`, `SoulView`, which compare the id drawn in a slot with the id now assigned to it).
+- Per-instance custom data (`INSTANCE_CUSTOM`) is blended linearly between two ticks as well. Hand the shader values that stay continuous across the tick, for example a frame counter that keeps counting across a loop's end (the shader wraps it), and treat a change of clip or a jump inside one as a snap that resets the instance. Shooting_001: `Scripts/Core/Enemy/BakedBody.cs` (`Snapped`), tested in `Tests/Enemy/BakedBodyTest.cs`.
+- A hidden instance must not keep a transform elsewhere: either leave its transform where the body was or reset its interpolation, or the first frame after reuse blends across the arena.
+- The camera follows the interpolated body but takes mouse look directly: set the camera's `PhysicsInterpolationMode` to `Off` and sync it from the interpolated body, so look input is not smoothed (Godot docs, "Advanced physics interpolation"; Shooting_001: `Scripts/Gameplay/PlayerBody.cs`).
+- Gate the reset rule with a verify-scene case that checks a dead body's hidden instance does not travel (Shooting_001: the `ghost` case in `Tools/Verify/FlowVerify.cs`, which prints `hidden_travel=` and `interpolation_reset=`; see `godot-testing`).
+
+Core driven from `_PhysicsProcess` pairs with this setting; see `godot-architecture`'s `references/dt-substep.md`.
+
+## Verification runs must not take the person's screen or cursor
+
+A game that captures the mouse and goes fullscreen is hostile to an automated run on someone's own desktop. Design for it from the start:
+
+- Give the game a command-line user argument that disables mouse capture (Shooting_001: `--no-mouse-capture`, read with `OS.GetCmdlineUserArgs()` in `Scripts/App/App.cs`), and pass it in every verify or render run (see `godot-headless`).
+- Keep the cursor decision a pure function in the Godot-free Core (Shooting_001: `CursorPolicy.Resolve(phase, windowFocused, screenOpen)`, tested in `Tests/App/CursorPolicyTest.cs`), with the command-line argument applied by the Godot layer on top. Gameplay input state is its own output, never read back from the mouse mode, which other code may change.
+- "Fullscreen" is a **borderless screen-sized window**, never native or exclusive fullscreen: on macOS the native mode creates a Space whose exit animation silently drops resize requests. Keep the plan a pure function too (Shooting_001: `Scripts/Core/Display/DisplayModePlan.cs`, `Tests/Display/DisplayModePlanTest.cs`).
+
 ## Checklist
 
 - [ ] Every `[Export] NodePath` is initialized `= new()`; no typed node references are exported, and `[Export]` names in `.tscn` match the C# spelling exactly
@@ -243,3 +266,5 @@ billboard = 1
 - [ ] Lifecycle ordering respected: no same-frame self-reference after `QueueFree()`; no ancestor group-lookup inside a descendant's `_Ready()`; inter-autoload dependencies match the `project.godot` order
 - [ ] Every signal subscription judged by lifetime: subscriptions to longer-lived emitters are released in `_ExitTree()`; same-lifetime pairs are left alone
 - [ ] Shipped code is AOT-safe for iOS: JSON uses source-generated `JsonSerializerContext`, and any new reflection/dynamic-code use has an explicit AOT-compatibility check
+- [ ] With physics interpolation on, every teleported, pooled, or reassigned node and `MultiMesh` instance calls `ResetPhysicsInterpolation()` / `ResetInstancePhysicsInterpolation(i)` the tick it jumps, per-instance custom data stays continuous across ticks (or snaps with a reset), and the camera follows the interpolated body with its own interpolation off
+- [ ] A game that captures the mouse or goes fullscreen has a `--no-mouse-capture`-style argument honoured by a pure cursor policy, and its fullscreen is a borderless screen-sized window
