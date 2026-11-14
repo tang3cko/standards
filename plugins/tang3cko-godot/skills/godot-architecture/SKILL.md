@@ -1,7 +1,7 @@
 ---
 name: godot-architecture
-description: Design Godot 4.x + .NET simulation architecture following Tang3cko standards — Godot-free Core layer, SimEvent pull feeds, external notify APIs, dt substep loops. Use when layering a simulation/game-logic system, deciding what belongs in Scripts/Core, or reviewing Godot simulation architecture.
-when_to_use: Triggers on "Godot architecture", "SimEvent", "Godot-free", "シミュレーション設計", "dt", "サブステップ", "Scripts/Core", "座標レス", "リンク参照テスト", "Tick".
+description: Design Godot 4.x + .NET simulation architecture following Tang3cko standards — Godot-free Core layer, SimEvent pull feeds, external notify APIs, dt substep loops, and addons shared between games as the same files. Use when layering a simulation/game-logic system, deciding what belongs in Scripts/Core, cutting code shared by several games into an addon, or reviewing Godot simulation architecture.
+when_to_use: Triggers on "Godot architecture", "SimEvent", "Godot-free", "シミュレーション設計", "dt", "サブステップ", "Scripts/Core", "座標レス", "リンク参照テスト", "Tick", "addon", "addons", "アドオン", "共有コード", "shared code", "tang3cko_".
 allowed-tools: Read Glob Grep Edit Write TaskCreate TaskUpdate TaskList
 ---
 
@@ -47,9 +47,17 @@ Update status as you progress: `in_progress` when starting, `completed` when don
 4. **dt substep, never an unbounded one-Tick-per-frame** — for a `_Process`-driven core, clamp per-call dt to a fixed step and loop `Tick(step)` in the Godot layer. The frame's raw `delta` never maps to exactly one `Tick` call; speed multipliers and frame hitches otherwise cause silent under-execution. A core stepped once per `_PhysicsProcess` tick at the engine's fixed rate is the accepted alternative: the engine does the catch-up, so no loop is needed. Both forms and when to choose each are in `references/dt-substep.md`.
 5. **Testability is the acceptance criterion** — this whole layering earns its keep only if `Scripts/Core/` is reachable from `Tests/Tests.csproj` and `dotnet test` runs without the Godot runtime (see `godot-testing`). Preferred form: `Scripts/Core/` is its own `<Name>.Core.csproj` without GodotSharp, so the compiler enforces the boundary; link references are the fallback. Layout in `references/godot-free-core.md`. If a design can't be exercised that way, it isn't actually Godot-free.
 
+6. **Code shared between games is an addon carried as the same files** — one system to an addon (`addons/tang3cko_<system>/`, namespace `Tang3cko.<System>`). The addon holds the mechanism and names no game; what differs between games (a table, a format, a list) is handed in by the game. Its `Core/` is a GodotSharp-free project, its Godot-side scripts compile with the game (Godot registers scripts of the game's assembly only), and a kept list of file hashes fails the lint when one game's copy drifts. Layout, the game-side wiring and the cutting steps are in `references/shared-addons.md`.
+
 ## Workflow
 
 Identify the task type and follow the matching path.
+
+### Sharing code between games
+
+1. Load `references/shared-addons.md`
+2. Diff the games' copies and sort each difference into table, improvement, or a different mechanism
+3. Cut by its "Cutting an addon out of a game" steps; run its Checklist
 
 ### Designing a new simulation
 
@@ -84,6 +92,7 @@ Verify every file you wrote or changed. If any check fails, fix it first — do 
 - [ ] The core reports through `DrainEvents()` (pull) or through Core-owned C# events with Godot-free payloads, never by pushing into Godot objects or holding Godot references
 - [ ] The Godot-layer driver either clamps dt and loops `Tick(step)` in `_Process`, or steps the core once per `_PhysicsProcess` tick at the fixed rate; no `_Process` path assumes one unbounded `Tick` per frame
 - [ ] `Scripts/Core/` is a separate GodotSharp-free `<Name>.Core.csproj` (or, as a fallback, link-referenced into `Tests/Tests.csproj`), and `dotnet test` passes without the Godot runtime
+- [ ] Anything under `addons/tang3cko_*/` names no game, and after a change there the hash list was written again and the lint passed against it
 
 ## Reference Files
 
@@ -93,4 +102,5 @@ Each row lists the trigger for loading and what exists only in that file — ski
 |------|-----------|
 | references/godot-free-core.md | Starting any design, review, or layering question. Only place with the coordinateless-vs-spatial decision table, the external notify API shape rules and code, the layer layout table, the split-Core-project layout (and the link-reference fallback), and the production-verified payoff record (including the cross-engine port evidence) |
 | references/sim-events.md | Designing or reviewing the Core→Godot feed. Only place with the full `SimEvent`/`DrainEvents()` implementation, the drained-list-vs-C#-events choice, the SimEvent-vs-EventChannel selection table, and the single-class/enum-Kind design notes |
+| references/shared-addons.md | Cutting code that more than one game uses into an addon, adding to one, or wiring a game to carry one. Only place with the addon's unit and layout, the mechanism-versus-table split with examples, the dependency direction between systems, the game-side wiring (target framework, excludes, tests, export), the hash list that keeps two games' copies the same, the cutting steps, and what was not run |
 | references/dt-substep.md | Designing or reviewing the Tick loop. Only place with the clamp+loop driver code, the `_PhysicsProcess` fixed-step alternative and when to choose it, the silent under-execution bug class explained, and the large-dt test requirement |
