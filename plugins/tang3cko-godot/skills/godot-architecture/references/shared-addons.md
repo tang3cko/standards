@@ -86,7 +86,7 @@ Per addon: a `ProjectReference` to its Core from the project that uses it (usual
 Sharing is by copy until there is a reason to do more, and a copy drifts unless something fails when it does.
 
 - `addons/tang3cko_rules/` belongs to no system: it holds the lint rules every addon answers to and `list-files`, which prints the SHA-256 and path of every addon file (not `bin/`, `obj/` or the `.uid` files Godot writes beside scripts, which no game tracks).
-- `addons/tang3cko.sha256` is that list as kept in the repository. The lint fails when the addons differ from it. Two games carry the same addons when their lists are the same file.
+- `addons/tang3cko.sha256` is that list as kept in the repository. The lint fails when the addons differ from it. A game carries the addons it uses, so two games' lists differ as wholes; an addon is the same in both when its lines are the same in both lists. An addon is carried whole: a part of it one game does not use yet (the audio addon's music player, in a game with no music) comes along.
 - A change to an addon is made in one game, the list is written again, and the addon and the list are carried to the others; there the lint passing is the proof.
 - The first lint rule: a `using` in `addons/tang3cko_*/**/*.cs` names only `System`, `Godot`, `Tang3cko` or `Xunit`. It does not see a game's type written out in full.
 
