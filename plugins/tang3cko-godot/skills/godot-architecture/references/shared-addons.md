@@ -13,7 +13,10 @@ An addon holds the mechanism. The game holds the table. This is the split Lyra's
 | the save file's layout, checksum, generations, the refusal to overwrite a newer build's save | a `SaveFormat` per kind of file: the magic, the version, the migration steps, the variable that moves the files |
 | the voice limit, percent to decibels, the board that plays sounds, the bus layout check | the mix through a `MixBuilder`: each bus, each kind of sound, their caps; and which event sounds what |
 | the screen stack and its rules | which screens exist and each one's rule |
+| a view's shaking: trauma, its decay, the offset along each axis, how kicks combine | a `ShakeProfile` (each axis's reach and wobble, the decay, the falloff) and how hard each event kicks |
 | the window mode and frame-rate plans | nothing: these are the same in every game |
+
+A system only one game has yet is cut the same way when another game will come to use it: with no second copy to diff, take the split from how the engines cut that system. The shake addon was shaped after Unreal's camera shake pattern (an amplitude and a frequency to an axis, a scale handed down by the camera, a modifier that combines the shakes playing) and Cinemachine's impulse (a shape, a listener's gain, signals combined additive or by the largest, strength that dissipates with distance), and the game's own shake became one profile of it. Freeze the old code's outputs in a test first, so the profile is shown to be the old behaviour and not a near miss.
 
 When two games' copies of a file differ, the difference is almost always the table, not the mechanism. Read the diff before designing: in the files this was first cut from, the settings, the mix, the key bindings and the screens each had an identical mechanism and a different table.
 
@@ -96,9 +99,13 @@ Sharing is by copy until there is a reason to do more, and a copy drifts unless 
 5. Freeze what the old code wrote. For a save format, bytes written by the code as it was before the move, loaded by the new code in a test.
 6. Run the game's whole gate, then export and boot the export.
 
+## In a second game
+
+Five addons (display, save, screens, audio, rules) were copied from Shooting_001 into RPG_002 unchanged. `list-files` run from the first game against the second game's tree printed the first game's kept list, byte for byte. RPG_002 then built with them and passed its own unit tests, its lint, its boot and its flow cases, with its game code moved onto the addons' types; that run was made in RPG_002's own work, not repeated from the first game.
+
 ## What was not run
 
-- The same addon folder building in a second game. The layout is written so it should; until the lint passes there on a copied folder it is not shown.
+- An export of the second game with the addons.
 - An addon's sounds, saves or screens inside an export beyond a headless boot: a release export template takes no scene path, so no harness scene runs in an export.
 
 ## Checklist
