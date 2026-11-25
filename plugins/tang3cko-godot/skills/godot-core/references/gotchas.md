@@ -14,24 +14,6 @@ An `[Export] NodePath` left uninitialized is null and throws NullReferenceExcept
 [Export] private NodePath _path = new();
 ```
 
-## Typed Node exports do not resolve
-
-`[Export]` of a typed node reference (e.g. `Camera3D`) is not automatically resolved from the NodePath Variant stored in `.tscn` (the C# source generator cannot convert it). It stays null at runtime.
-
-```csharp
-// NG (null at runtime)
-[Export] private Camera3D _camera;
-
-// OK
-[Export] private NodePath _cameraPath;
-private Camera3D _camera;
-
-public override void _Ready()
-{
-    _camera = GetNodeOrNull<Camera3D>(_cameraPath);
-}
-```
-
 ## Never child an Area3D under a StaticBody3D
 
 Placing an `Area3D` as a child of a `StaticBody3D` binds the inner `CollisionShape3D` to the outer body, and the Area stops being detectable.
@@ -260,7 +242,7 @@ A game that captures the mouse and goes fullscreen is hostile to an automated ru
 
 ## Checklist
 
-- [ ] Every `[Export] NodePath` is initialized `= new()`; no typed node references are exported, and `[Export]` names in `.tscn` match the C# spelling exactly
+- [ ] Every `[Export] NodePath` is initialized `= new()`, and `[Export]` names in `.tscn` match the C# spelling exactly
 - [ ] Scene structure avoids the silent traps: no `Area3D` under a `StaticBody3D`; hand-authored `MeshInstance3D` under a `Skeleton3D` carries `skeleton = NodePath("..")`
 - [ ] UI code never sets anchors on Container-derived nodes; full-screen overlays use `MouseFilter.Ignore`; cameras are deactivated via `ClearCurrent(enableNext: false)`, never `Current = false`
 - [ ] Lifecycle ordering respected: no same-frame self-reference after `QueueFree()`; no ancestor group-lookup inside a descendant's `_Ready()`; inter-autoload dependencies match the `project.godot` order

@@ -55,7 +55,6 @@ Apply these to every piece of Godot C# you write, edit, or approve. Detailed rat
 These fail without an error message — treat them as hard rules:
 
 - `[Export] NodePath` is always initialized: `[Export] private NodePath _path = new();`
-- Never `[Export]` a typed node reference (`Camera3D` etc.) — it stays null. Export a `NodePath` and resolve with `GetNodeOrNull<T>()` in `_Ready()`
 - `[Export]` property casing in `.tscn` must match the C# spelling exactly (no snake_case auto-conversion)
 - Never child an `Area3D` under a `StaticBody3D` — place them as siblings under a common `Pivot`
 - `.tres` files are cached by load path (shared instance); set `resource_local_to_scene = true` when per-instance state is needed
@@ -79,7 +78,7 @@ These fail without an error message — treat them as hard rules:
 
 ### Anti-Patterns
 
-Don't: autoload-by-default, typed node `[Export]`s, group lookup of an ancestor inside a descendant's `_Ready()` (depth-first ordering returns null), leaving node Signal subscriptions dangling past `_ExitTree()`.
+Don't: autoload-by-default, group lookup of an ancestor inside a descendant's `_Ready()` (depth-first ordering returns null), leaving node Signal subscriptions dangling past `_ExitTree()`.
 Do: split player controller by responsibility (movement vs interaction), compose behavior with `Resource` validators, keep logic in pure C# classes so it stays testable (see godot-testing).
 
 ### Platform Support
