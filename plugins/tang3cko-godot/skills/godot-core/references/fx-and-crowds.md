@@ -1,6 +1,19 @@
-# Effects and Crowds: No Mid-Play Stalls, Baked Crowds
+# Effects and Crowds: No Mid-Play Stalls, Baked Crowds, Compositor Effects
 
-Two rendering-side patterns that fail silently as hitches rather than errors: an effect that compiles its shader pipeline the first time it plays, and a crowd drawn as one mesh per enemy. Worked example for both: Shooting_001 (`Scripts/Presentation/Fx/`, `Scripts/Presentation/CrowdView.cs`, `docs/03_development/making-effects.md`).
+Three rendering-side patterns that fail silently or only at quit: an effect that compiles its shader pipeline the first time it plays, a crowd drawn as one mesh per enemy, and a compositor effect whose device resources are freed on the wrong thread. Worked example for the first two: Shooting_001 (`Scripts/Presentation/Fx/`, `Scripts/Presentation/CrowdView.cs`, `docs/03_development/making-effects.md`); for the third: Shooting_001 and Horror_004 (`Scripts/Presentation/SelectionHighlight.cs`, `Scripts/Presentation/StencilOutline/`).
+
+## Compositor effects: GDScript body, C# owner, explicit release
+
+A `CompositorEffect` runs its `_render_callback` on the render thread, and `RenderingDevice.free_rid` fails anywhere else (`ERR_RENDER_THREAD_GUARD`, Godot 4.7.2). An effect written in C# builds managed wrappers in every callback (`RenderSceneBuffersRD`, `RenderSceneDataRD`, `RDUniform`, the uniform arrays), and the garbage collector's finalizer later frees them on its own thread (godot#104263, where a maintainer answers that the rendering resources must be freed by hand). Once the rendering server has finished, `call_on_render_thread` runs the callable at once on the calling thread (`rendering_server_default.h` at 4.7.2-stable, `call_on_render_thread` and `finish`), so freeing from `_ExitTree` during quit or from `NOTIFICATION_PREDELETE` is too late.
+
+Measured in a Horror_001 volumetric fog probe (Godot 4.7.2 mono, Vulkan, macOS): the C# effect logged 116 to 168 "free_rid can only be called from the render thread" errors and aborted at quit with `mutex lock failed: Invalid argument` in three of four runs; releasing before quit and disposing the per-frame wrappers still aborted once in three. With the effect body in GDScript and the owner below, three runs in a row exited 0 with no engine error.
+
+1. **Write the effect in GDScript** and make it from C# with `GD.Load<GDScript>(path).New().As<CompositorEffect>()`. Set its values with `Set` and read them with `Get`; those names are strings, so cover them with a check (a test that loads the script and finds every name in `get_property_list()`).
+2. **Give the effect a `release()`** that frees its RIDs inside `RenderingServer.call_on_render_thread` and then calls `RenderingServer.force_sync()` to wait; keep a `NOTIFICATION_PREDELETE` branch that frees whatever `release()` did not, without waiting.
+3. **The owner releases while the game runs**, in this order: set the camera's `Compositor` to null, `Dispose()` the `Compositor`, call `release()`. Do it outside a draw callback (`Callable.CallDeferred` from `FramePostDraw`), and in a verification harness before `Quit()`.
+4. **Keep the textures that follow the view on `RenderSceneBuffersRD.CreateTexture`** (a context of the effect's own), so they are freed with the viewport's buffers; free only the effect's own shaders, samplers, buffers and fixed textures.
+
+Two traps found on the way: `RenderingDevice.get_captured_timestamp_gpu_time` returns nanoseconds on Vulkan (`drivers/vulkan/rendering_device_driver_vulkan.cpp`, `timestamp_query_result_to_time`), although the class reference says microseconds; and a `#[compute]` `.glsl` (`RDShaderFile`) keeps its old SPIR-V until the project is imported again.
 
 ## No mid-play pipeline compilation
 
@@ -53,6 +66,7 @@ Rules:
 
 ## Checklist
 
+- [ ] A compositor effect's body is GDScript made from C#; its owner takes it off the camera, disposes the `Compositor` and calls `release()` (render-thread free plus `force_sync`) while the game still runs, outside a draw callback; the string names used with `Set`/`Get` are covered by a check
 - [ ] Every effect scene is in the start-up warm-up list, pooled instances are made once and reused, and nothing instances an effect scene at the moment of an event
 - [ ] Per-instance shader values are `instance uniform`s set with `SetInstanceShaderParameter`; no duplicated material and no `MaterialOverride` on an effect
 - [ ] A verification run reads `PipelineCompilationsSurface` + `PipelineCompilationsDraw` around an effect and fails when they rise
