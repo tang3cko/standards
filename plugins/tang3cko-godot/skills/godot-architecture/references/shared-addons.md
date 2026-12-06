@@ -1,6 +1,6 @@
 # Shared Addons
 
-Code that is not one game's alone lives in an addon, carried by every game that uses it as the same files. This is where the unit, the layout, what stays with the game, and the check that two games carry the same thing are written down. Everything here was run in Shooting_001 (Godot 4.7.2, .NET 10); what was not run is marked.
+Code that is not one game's alone lives in an addon, carried by every game that uses it as the same files. This is where the unit, the layout, what stays with the game, and the check that two games carry the same thing are written down. Everything here was run in Shooting_001 (Godot 4.7.2, .NET 10), and the samples in `tang3cko/GodotAddons` itself; what was not run is marked.
 
 ## The unit
 
@@ -112,7 +112,18 @@ The addons are shared as copies of source files, not as an assembly: Godot regis
 - **What the lint checks in a game, from its own files:** the addons against `addons/tang3cko.sha256`; each carried addon against its lock digest (an addon with no line, a line with no addon, or a digest that differs fails; `dev` is reported and not compared); `check-references`, which holds every `Tang3cko.<Name>` token and project reference to the addon's `package.cfg` `[dependencies]` (an unlisted reference, a stale or missing dependency, a malformed or missing version and a dependency needing a higher version than the one carried fail); `check-game-names`, which fails a game's name in any `.cs`, `.csproj`, `.cfg`, `.md` or `.gd` file of an addon; and the ast-grep rules of `tang3cko_rules`: `addon-names-a-game` (a `using` in `addons/tang3cko_*/**/*.cs` names only `System`, `Godot`, `Tang3cko` or `Xunit`; it does not see a game's type written out in full) and the two of "Nothing on screen".
 - **`addons/tang3cko_rules/`** belongs to no system: it holds those rules and checks and `list-files`, which prints the SHA-256 and path of every addon file (not `bin/`, `obj/` or the `.uid` files Godot writes beside scripts, which each game keeps for itself).
 - A game carries the addons it uses, so two games' lists differ as wholes; an addon is the same in both when its lines are the same in both lists. An addon is carried whole: a part of it one game does not use yet (the audio addon's music player, in a game with no music) comes along.
-- **A change to an addon** is made in a game, because the Godot side compiles and runs only there: mark the addon `dev` in `addons.lock`, change it and prove it in the game, give it to the clone, bump its version and changelog there, tag it, and have every game take the tag.
+- **A change to an addon** is made in a game, because a game is where its use is proven: mark the addon `dev` in `addons.lock`, change it and prove it in the game, give it to the clone, run the clone's samples of it (see "Samples"), bump its version and changelog there, tag it, and have every game take the tag. A sample itself is changed in the clone.
+
+## Samples
+
+`tang3cko/GodotAddons` carries `Samples/`, a Godot project that shows addons working, so a result judged by looking (a camera's cut, a blend, a depth of field) is seen and checked in the shared repository and not only inside a game. It was first run with a cutscene on the sequence and camera addons.
+
+- **The addons through a link.** `Samples/addons` is a symbolic link to `../addons`, so a sample runs the same files every game carries.
+- **Only what it shows is compiled.** The samples' `.csproj` leaves every other addon, and every addon's `Core/` and `Tests/`, out through `DefaultItemExcludesInProjectFolder`, and references the `Core` projects of the addons it shows.
+- **The repository's analyzers stay on the addons' Core projects.** `Samples/` keeps its own `Directory.Build.props` and an empty `Directory.Build.targets`, so the root's analyzers do not reach a sample's scenes, while the referenced `Core` projects still read the root's files.
+- **The `.csproj` states its target framework.** On Godot 4.7.2 the import added `<TargetFramework>net8.0</TargetFramework>` to a samples `.csproj` that took its framework from `Directory.Build.props`, and kept the old file as `.csproj.old` (seen once); the `.csproj` now names `net10.0` itself, and `.gitignore` leaves out `*.csproj.old*`.
+- **Checked as a game is.** `caim samples` builds and imports the project and runs each case of `Tools/SampleCheck.tscn` headless in its own launch, one verdict line each, failing on a missing verdict and on any engine `ERROR` or `WARNING` in the case's log; `caim samples-capture` saves the samples' moments as pictures in one windowed launch. Godot is pinned in the repository's `mise.toml`, as in a game.
+- **A sample is not an addon.** It may name scenes, colours, text and keys of its own; the addon rules ("Nothing on screen", no game names) hold the addons, not the samples.
 
 ## Cutting an addon out of a game
 
@@ -145,5 +156,6 @@ Before the shared repository existed, five addons (display, save, screens, audio
 - [ ] Nothing in the addon is shown on screen: no text or translation key of its own, no `Color`, `Font`, `Theme*` or `StyleBox*`, no styled control; the two lint rules pass
 - [ ] `package.cfg` has the version and every addon it refers to under `[dependencies]`, `README.md`, `LICENSE` and `CHANGELOG.md` are there, and the changelog starts with that version
 - [ ] `addons/tang3cko.sha256` was written again after the change, and the lint passed against it
+- [ ] An addon that has a sample passes `caim samples` in the clone after the change is given, and the pictures from `caim samples-capture` were opened
 - [ ] The change was given to `GodotAddons` and tagged `tang3cko_<x>/v<version>`, and the games' `addons.lock` lines for it are not `dev` at release
 - [ ] The export was made and booted after the cut
